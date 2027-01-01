@@ -35,7 +35,8 @@ workflows:
         script: xcodegen generate
       - name: Build unsigned app
         script: |
-          xcodebuild -project IPAMaker.xcodeproj -scheme IPAMaker -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" COMPILER_INDEX_STORE_ENABLE=NO COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$HOME/Library/Developer/Xcode/DerivedData/CompilationCache.noindex" SWIFT_ENABLE_PREFIX_MAPPING=YES CLANG_ENABLE_PREFIX_MAPPING=YES build
+          set -o pipefail
+          xcodebuild -project IPAMaker.xcodeproj -scheme IPAMaker -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" COMPILER_INDEX_STORE_ENABLE=NO COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$HOME/Library/Developer/Xcode/DerivedData/CompilationCache.noindex" SWIFT_ENABLE_PREFIX_MAPPING=YES CLANG_ENABLE_PREFIX_MAPPING=YES build 2>&1 | tee /tmp/xcodebuild.log || { echo "=== SWIFT ERRORS (error:) ==="; grep -E "error:" /tmp/xcodebuild.log | head -n 100; exit 1; }
       - name: Package IPA
         script: |
           APP=$(find build -name "IPAMaker.app" -path "*Release-iphoneos*" | head -n 1)
