@@ -5,6 +5,15 @@ workflows:
     max_build_duration: 30
     environment:
       xcode: latest
+    cache:
+      cache_paths:
+        # Xcode 26 compilation cache: unchanged Swift files replay from
+        # cache instead of recompiling after a small change.
+        - ~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex
+        # Swift Package Manager downloads (future dependencies).
+        - ~/Library/Caches/org.swift.swiftpm
+        # Homebrew downloads (XcodeGen bottle).
+        - ~/Library/Caches/Homebrew
     scripts:
       - name: Unzip project
         script: |
@@ -12,13 +21,21 @@ workflows:
           if [ -z "$ZIP" ]; then echo "Project zip not found:"; ls -la; exit 1; fi
           echo "Using $ZIP"
           unzip -o "$ZIP"
+          mkdir -p "$HOME/Library/Developer/Xcode/DerivedData/CompilationCache.noindex" \
+                   "$HOME/Library/Caches/org.swift.swiftpm" \
+                   "$HOME/Library/Caches/Homebrew"
       - name: Install XcodeGen
-        script: brew install xcodegen
+        script: |
+          if command -v xcodegen >/dev/null 2>&1; then
+            echo "XcodeGen already installed: $(xcodegen --version)"
+          else
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          fi
       - name: Generate Xcode project
         script: xcodegen generate
       - name: Build unsigned app
         script: |
-          xcodebuild -project IPAMaker.xcodeproj -scheme IPAMaker -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          xcodebuild -project IPAMaker.xcodeproj -scheme IPAMaker -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" COMPILER_INDEX_STORE_ENABLE=NO COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$HOME/Library/Developer/Xcode/DerivedData/CompilationCache.noindex" SWIFT_ENABLE_PREFIX_MAPPING=YES CLANG_ENABLE_PREFIX_MAPPING=YES build
       - name: Package IPA
         script: |
           APP=$(find build -name "IPAMaker.app" -path "*Release-iphoneos*" | head -n 1)
