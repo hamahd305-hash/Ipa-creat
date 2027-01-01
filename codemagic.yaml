@@ -1,36 +1,49 @@
 workflows:
-  ios-unsigned-ipa:
-    name: Haewly Tylygrm unsigned IPA
-    max_build_duration: 30
+  build-unsigned-ipa:
+    name: Build unsigned IPA
     instance_type: mac_mini_m2
+    max_build_duration: 30
     environment:
       xcode: latest
+    cache:
+      cache_paths:
+        # Xcode 26 compilation cache: unchanged Swift files replay from
+        # cache instead of recompiling after a small change.
+        - ~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex
+        # Swift Package Manager downloads (future dependencies).
+        - ~/Library/Caches/org.swift.swiftpm
+        # Homebrew downloads (XcodeGen bottle).
+        - ~/Library/Caches/Homebrew
     scripts:
       - name: Unzip project
         script: |
-          ZIP=$(ls haewly-tylygrm-ios*.zip 2>/dev/null | head -1)
-          if [ -z "$ZIP" ]; then echo "Project zip not found. Repo root:"; ls -la; exit 1; fi
+          ZIP=$(ls IPAMaker-iOS*.zip 2>/dev/null | head -n 1)
+          if [ -z "$ZIP" ]; then echo "Project zip not found:"; ls -la; exit 1; fi
+          echo "Using $ZIP"
           unzip -o "$ZIP"
+          mkdir -p "$HOME/Library/Developer/Xcode/DerivedData/CompilationCache.noindex" \
+                   "$HOME/Library/Caches/org.swift.swiftpm" \
+                   "$HOME/Library/Caches/Homebrew"
       - name: Install XcodeGen
-        script: brew install xcodegen
+        script: |
+          if command -v xcodegen >/dev/null 2>&1; then
+            echo "XcodeGen already installed: $(xcodegen --version)"
+          else
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          fi
       - name: Generate Xcode project
         script: xcodegen generate
-      - name: Build unsigned archive
+      - name: Build unsigned app
         script: |
-          xcodebuild \
-            -project HaewlyTylygrm.xcodeproj \
-            -scheme HaewlyTylygrm \
-            -configuration Release \
-            -sdk iphoneos \
-            -archivePath build/HaewlyTylygrm.xcarchive \
-            archive \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO
+          xcodebuild -project IPAMaker.xcodeproj -scheme IPAMaker -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" COMPILER_INDEX_STORE_ENABLE=NO COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$HOME/Library/Developer/Xcode/DerivedData/CompilationCache.noindex" SWIFT_ENABLE_PREFIX_MAPPING=YES CLANG_ENABLE_PREFIX_MAPPING=YES build
       - name: Package IPA
         script: |
-          mkdir -p Payload
-          cp -R build/HaewlyTylygrm.xcarchive/Products/Applications/HaewlyTylygrm.app Payload/
-          zip -r HaewlyTylygrm.ipa Payload
-          zip HaewlyTylygrm-unsigned.zip HaewlyTylygrm.ipa
+          APP=$(find build -name "IPAMaker.app" -path "*Release-iphoneos*" | head -n 1)
+          if [ -z "$APP" ]; then echo "App not found"; find build -name "*.app"; exit 1; fi
+          rm -rf Payload IPAMaker-unsigned.ipa IPAMaker-unsigned.zip
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -r IPAMaker-unsigned.ipa Payload
+          zip IPAMaker-unsigned.zip IPAMaker-unsigned.ipa
     artifacts:
-      - HaewlyTylygrm-unsigned.zip
+      - IPAMaker-unsigned.zip
